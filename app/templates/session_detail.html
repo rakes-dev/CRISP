@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Session #{{ session.session_id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ session.session_name }}</h1>
+    <div class="sub">Session #{{ session.session_id }} · {{ session.location_venue or 'no venue' }} · started by {{ session.started_by_name or '—' }}</div>
+  </div>
+  <a class="btn ghost sm" href="/sessions">Back to sessions</a>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Handled in this session ({{ handled | length }})</div>
+  <p class="note" style="margin-top:0">Session-scoped suppression. These watchlist records do not raise further alerts here, but are unchanged and will match normally in any future session.</p>
+  {% if handled %}
+  <table class="grid-table">
+    <thead><tr><th>Individual</th><th>Watchlist record</th><th>Handled by</th><th>When</th></tr></thead>
+    <tbody>
+      {% for h in handled %}
+      <tr>
+        <td>{{ h.individual_name or '—' }}</td>
+        <td class="data">#{{ h.watchlist_record_id }}</td>
+        <td>{{ h.handled_by_name or '—' }}</td>
+        <td class="data">{{ h.handled_at | dt }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">Nothing marked handled in this session.</div>{% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-title">Alerts in this session ({{ alerts | length }})</div>
+  {% if alerts %}
+  <table class="grid-table">
+    <thead><tr><th>Type</th><th>Identity</th><th>Confidence</th><th>Review</th><th>State</th><th>Time</th></tr></thead>
+    <tbody>
+      {% for a in alerts %}
+      <tr>
+        <td><span class="badge {{ 'alert' if a.match_type=='Watchlist' else ('info' if a.match_type=='Missing Person' else 'muted') }}">{{ a.match_type }}</span></td>
+        <td class="data">#{{ a.source_record_id }}</td>
+        <td><span class="confidence {{ 'high' if a.confidence_score>=0.7 else ('mid' if a.confidence_score>=0.6 else 'low') }}">{{ a.confidence_score | pct }}</span></td>
+        <td>{{ a.review_status }}</td>
+        <td>{% if a.archived %}Archived{% elif a.acknowledged %}Acknowledged{% else %}—{% endif %}</td>
+        <td class="data">{{ a.created_at | dt }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">No alerts in this session.</div>{% endif %}
+</div>
+{% endblock %}

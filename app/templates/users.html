@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}User Management{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>User management</h1>
+    <div class="sub">Create accounts and assign roles: Admin, Authority, Staff (Operator).</div>
+  </div>
+</div>
+
+{% if request.query_params.get('error') == 'invalid' %}<div class="banner error">Invalid role or that username is already taken.</div>{% endif %}
+
+<div class="split">
+  <div class="panel">
+    <div class="panel-title">Accounts ({{ users | length }})</div>
+    <table class="grid-table">
+      <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td><b>{{ u.name }}</b><br><span class="data">#{{ u.user_id }}</span></td>
+          <td class="data">{{ u.username }}</td>
+          <td><span class="badge {{ 'alert' if u.role=='Admin' else ('info' if u.role=='Authority' else 'muted') }}">{{ u.role }}</span></td>
+          <td>{% if u.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge muted">Disabled</span>{% endif %}</td>
+          <td>
+            <div class="row-actions">
+              <details>
+                <summary class="btn sm ghost">Edit</summary>
+                <form method="post" action="/users/{{ u.user_id }}/update" style="margin-top:10px; min-width:220px;">
+                  <label class="field"><span class="lbl">Name</span><input type="text" name="name" value="{{ u.name }}" required></label>
+                  <label class="field"><span class="lbl">Role</span>
+                    <select name="role">
+                      <option value="Admin" {{ 'selected' if u.role=='Admin' }}>Admin</option>
+                      <option value="Authority" {{ 'selected' if u.role=='Authority' }}>Authority</option>
+                      <option value="Staff" {{ 'selected' if u.role=='Staff' }}>Staff (Operator)</option>
+                    </select>
+                  </label>
+                  <label class="field"><span class="lbl">Status</span>
+                    <select name="is_active">
+                      <option value="1" {{ 'selected' if u.is_active }}>Active</option>
+                      <option value="0" {{ 'selected' if not u.is_active }}>Disabled</option>
+                    </select>
+                  </label>
+                  <button class="btn primary sm" type="submit">Save</button>
+                </form>
+                <form method="post" action="/users/{{ u.user_id }}/password" style="margin-top:10px;">
+                  <label class="field"><span class="lbl">Reset password</span><input type="password" name="password" placeholder="New password"></label>
+                  <button class="btn sm" type="submit">Set password</button>
+                </form>
+              </details>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Create account</div>
+    <form method="post" action="/users/create">
+      <label class="field"><span class="lbl">Full name</span><input type="text" name="name" required></label>
+      <label class="field"><span class="lbl">Username</span><input type="text" name="username" required></label>
+      <label class="field"><span class="lbl">Password</span><input type="password" name="password" required></label>
+      <label class="field"><span class="lbl">Role</span>
+        <select name="role">
+          <option value="Staff">Staff (Operator)</option>
+          <option value="Authority">Authority</option>
+          <option value="Admin">Admin</option>
+        </select>
+      </label>
+      <button class="btn primary" type="submit" style="width:100%; margin-top:6px;">Create account</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

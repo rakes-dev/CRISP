@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Missing Person{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Missing person search</h1>
+    <div class="sub">Temporary searches with their own lifecycle - Active, Resolved, Cancelled.</div>
+  </div>
+</div>
+
+{% if request.query_params.get('error') == 'no_image' %}<div class="banner error">A reference image is required to start a search.</div>{% endif %}
+{% if not active_session_id %}<div class="banner info">Searches run inside a monitoring session. Start one to stamp results with session context.</div>{% endif %}
+
+<div class="split">
+  <div class="panel">
+    <div class="panel-title">Searches ({{ searches | length }})</div>
+    {% if searches %}
+    <table class="grid-table">
+      <thead><tr><th></th><th>Name</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for s in searches %}
+        <tr>
+          <td>{% if s.reference_image_path %}<img class="thumb" src="/media/{{ s.reference_image_path }}" alt="">{% else %}<div class="thumb"></div>{% endif %}</td>
+          <td><b>{{ s.name or 'Unnamed' }}</b><br><span class="data">#{{ s.search_id }}</span></td>
+          <td>
+            {% if s.search_status=='Active' %}<span class="badge ok">Active</span>
+            {% elif s.search_status=='Resolved' %}<span class="badge info">Resolved</span>
+            {% else %}<span class="badge muted">Cancelled</span>{% endif %}
+          </td>
+          <td class="data">{{ s.created_at | dt }}</td>
+          <td>
+            {% if s.search_status=='Active' %}
+            <div class="row-actions">
+              <form class="inline-form" method="post" action="/missing-person/{{ s.search_id }}/status">
+                <input type="hidden" name="status" value="Resolved"><button class="btn ok sm" type="submit">Resolve</button>
+              </form>
+              <form class="inline-form" method="post" action="/missing-person/{{ s.search_id }}/status">
+                <input type="hidden" name="status" value="Cancelled"><button class="btn ghost sm" type="submit">Cancel</button>
+              </form>
+            </div>
+            {% else %}
+            <form class="inline-form" method="post" action="/missing-person/{{ s.search_id }}/status">
+              <input type="hidden" name="status" value="Active"><button class="btn ghost sm" type="submit">Reopen</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">No searches yet.</div>{% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Start a search</div>
+    <form method="post" action="/missing-person/create" enctype="multipart/form-data">
+      <label class="field"><span class="lbl">Name (optional)</span><input type="text" name="name"></label>
+      <label class="field"><span class="lbl">Reference image</span><input type="file" name="image" accept="image/*" required></label>
+      <div class="note">The engine embeds the uploaded face; the shared worker watches for it on the live feed.</div>
+      <button class="btn primary" type="submit" style="width:100%; margin-top:10px;">Start search</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

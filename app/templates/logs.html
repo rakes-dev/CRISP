@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Logs{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Logs &amp; audit</h1>
+    <div class="sub">Every operationally significant event, stamped with session and confidence where relevant.</div>
+  </div>
+</div>
+
+<div class="panel">
+  <form method="get" action="/logs" class="form-row" style="margin-bottom:14px; align-items:flex-end;">
+    <label class="field" style="margin:0">
+      <span class="lbl">Event type</span>
+      <select name="event_type">
+        <option value="">All types</option>
+        {% for t in event_types %}<option value="{{ t }}" {{ 'selected' if selected_type==t }}>{{ t }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field" style="margin:0">
+      <span class="lbl">Session</span>
+      <select name="session_id">
+        <option value="">All sessions</option>
+        {% for s in sessions %}<option value="{{ s.session_id }}" {{ 'selected' if selected_session == (s.session_id | string) }}>#{{ s.session_id }} {{ s.session_name }}</option>{% endfor %}
+      </select>
+    </label>
+    <div style="flex:0"><button class="btn" type="submit">Filter</button></div>
+  </form>
+
+  {% if entries %}
+  <table class="grid-table">
+    <thead><tr><th>Time</th><th>Type</th><th>Details</th><th>User</th><th>Session</th></tr></thead>
+    <tbody>
+      {% for e in entries %}
+      <tr>
+        <td class="data">{{ e.timestamp | dt }}</td>
+        <td><span class="badge muted">{{ e.event_type }}</span></td>
+        <td style="color:var(--muted)">{{ e.event_details }}</td>
+        <td>{{ e.user_name or '—' }}{% if e.user_role %} <span class="data" style="color:var(--faint)">({{ e.user_role }})</span>{% endif %}</td>
+        <td class="data">{{ ('#' ~ e.session_id) if e.session_id else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">No log entries match the current filter.</div>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+# Runtime database
+crisp.db
+crisp.db-wal
+crisp.db-shm
+crisp_test.db*
+
+# Generated media (kept dirs via .gitkeep)
+media/reference/*
+media/snapshots/*
+!media/reference/.gitkeep
+!media/snapshots/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Model cache (InsightFace downloads buffalo_l on first use)
+~/.insightface/

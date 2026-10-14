@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Operational Review{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Operational review</h1>
+    <div class="sub">Post-operation summary of monitoring sessions and their outcomes.</div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Sessions</div>
+  {% if sessions %}
+  <table class="grid-table">
+    <thead><tr><th>ID</th><th>Name</th><th>Venue</th><th>Status</th><th>Alerts</th><th>Handled</th><th>Started</th><th>Ended</th><th></th></tr></thead>
+    <tbody>
+      {% for s in sessions %}
+      <tr>
+        <td class="data">#{{ s.session_id }}</td>
+        <td><b>{{ s.session_name }}</b></td>
+        <td>{{ s.location_venue or '—' }}</td>
+        <td>{% if s.status=='Active' %}<span class="badge ok">Active</span>{% else %}<span class="badge muted">Ended</span>{% endif %}</td>
+        <td class="data">{{ s.alert_count }}</td>
+        <td class="data">{{ s.handled_count }}</td>
+        <td class="data">{{ s.started_at | dt }}</td>
+        <td class="data">{{ s.ended_at | dt }}</td>
+        <td><a class="btn ghost sm" href="/sessions/{{ s.session_id }}">Detail</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">No sessions to review.</div>{% endif %}
+</div>
+{% endblock %}

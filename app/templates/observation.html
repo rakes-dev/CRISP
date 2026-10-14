@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Observation{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Observation Watchlist</h1>
+    <div class="sub">Operator-initiated, short-term monitoring captured from the live feed.</div>
+  </div>
+</div>
+
+{% if request.query_params.get('error') == 'no_face' %}<div class="banner error">No face detected in the current frame. Aim the feed at the subject and try again.</div>{% endif %}
+{% if request.query_params.get('error') == 'no_reason' %}<div class="banner error">An observation reason is required.</div>{% endif %}
+{% if feed.feed_status != 'Connected' %}<div class="banner warn">Live feed is {{ feed.feed_status }}. Capture needs a connected feed with a visible face.</div>{% endif %}
+
+<!-- Live feed and capture form side-by-side, so the operator can watch and add without leaving the page -->
+<div class="live-grid">
+  <div>
+    <div class="feed-frame">
+      <img src="/live/stream" alt="Live feed">
+      <div class="feed-overlay">
+        <span class="rec-dot" data-rec style="display:{{ 'block' if feed.surveillance_active else 'none' }}"></span>
+        <span data-feed-label>{{ feed.feed_status }}</span>
+        <span style="color:var(--faint)">·</span>
+        <span data-face-count>{{ feed.face_count }}</span> face(s)
+      </div>
+    </div>
+    <div class="note">Captures the most prominent face currently in the feed. Entries are created by operator action only.</div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Add From Live Feed</div>
+    <form method="post" action="/observation/create">
+      <label class="field"><span class="lbl">Label (optional)</span><input type="text" name="label" placeholder="e.g. appearance,etc."></label>
+      <label class="field"><span class="lbl">Observation reason</span><textarea name="observation_reason" placeholder="Why this person is being monitored" required></textarea></label>
+      <button class="btn primary" type="submit" style="width:100%; margin-top:6px;"
+              data-capture-btn {{ 'disabled' if feed.feed_status != 'Connected' else '' }}>Capture &amp; Add</button>
+    </form>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:16px;">
+  <div class="panel-title">Observation Entries ({{ observations | length }})</div>
+  {% if observations %}
+  <table class="grid-table">
+    <thead><tr><th></th><th>Label</th><th>Reason</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for o in observations %}
+      <tr>
+        <td>{% if o.snapshot_image %}<img class="thumb" src="/media/{{ o.snapshot_image }}" alt="">{% else %}<div class="thumb"></div>{% endif %}</td>
+        <td><b>{{ o.label or 'Subject' }}</b><br><span class="data">#{{ o.observation_id }}</span></td>
+        <td style="max-width:220px; color:var(--muted)">{{ o.observation_reason }}</td>
+        <td>
+          {% if o.status=='Active' %}<span class="badge ok">Active</span>
+          {% elif o.status=='Resolved' %}<span class="badge info">Resolved</span>
+          {% else %}<span class="badge muted">Cancelled</span>{% endif %}
+        </td>
+        <td class="data">{{ o.created_at | dt }}</td>
+        <td>
+          {% if o.status=='Active' %}
+          <div class="row-actions">
+            <form class="inline-form" method="post" action="/observation/{{ o.observation_id }}/status">
+              <input type="hidden" name="status" value="Resolved"><button class="btn ok sm" type="submit">Resolve</button>
+            </form>
+            <form class="inline-form" method="post" action="/observation/{{ o.observation_id }}/status">
+              <input type="hidden" name="status" value="Cancelled"><button class="btn ghost sm" type="submit">Cancel</button>
+            </form>
+          </div>
+          {% else %}<span class="data" style="color:var(--faint)">closed {{ o.resolved_at | dt }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">No observation entries yet.</div>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/live.js"></script>{% endblock %}

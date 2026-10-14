@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Monitoring Sessions{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Monitoring sessions</h1>
+    <div class="sub">Every surveillance operation, with its alert and handled counts.</div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Sessions ({{ sessions | length }})</div>
+  {% if sessions %}
+  <table class="grid-table">
+    <thead><tr><th>ID</th><th>Name</th><th>Venue</th><th>Started by</th><th>Status</th><th>Alerts</th><th>Handled</th><th>Started</th><th></th></tr></thead>
+    <tbody>
+      {% for s in sessions %}
+      <tr>
+        <td class="data">#{{ s.session_id }}</td>
+        <td><b>{{ s.session_name }}</b></td>
+        <td>{{ s.location_venue or '—' }}</td>
+        <td>{{ s.started_by_name or '—' }}</td>
+        <td>{% if s.status=='Active' %}<span class="badge ok">Active</span>{% else %}<span class="badge muted">Ended</span>{% endif %}</td>
+        <td class="data">{{ s.alert_count }}</td>
+        <td class="data">{{ s.handled_count }}</td>
+        <td class="data">{{ s.started_at | dt }}</td>
+        <td>
+          <div class="row-actions">
+            <a class="btn ghost sm" href="/sessions/{{ s.session_id }}">View</a>
+            {% if s.status=='Active' and perms.session_end %}
+            <form class="inline-form" method="post" action="/sessions/end">
+              <input type="hidden" name="session_id" value="{{ s.session_id }}">
+              <button class="btn danger sm" type="submit">End</button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">No sessions recorded yet.</div>{% endif %}
+</div>
+{% endblock %}

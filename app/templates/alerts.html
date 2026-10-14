@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Alert Review</h1>
+    <div class="sub">Review detected matches, then acknowledge and archive alerts through their lifecycle.</div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Alerts</div>
+  {% if alerts %}
+  <table class="grid-table" id="alerts-table">
+    <thead><tr><th></th><th>Type</th><th>Identity</th><th>Confidence</th><th>Verification</th><th>State</th><th>Session</th><th>Time</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for a in alerts %}
+      <tr data-row="{{ a.alert_id }}">
+        <td>{% if a.snapshot_path %}<img class="thumb" src="/media/{{ a.snapshot_path }}" alt="">{% else %}<div class="thumb"></div>{% endif %}</td>
+        <td><span class="badge {{ 'alert' if a.match_type=='Watchlist' else ('info' if a.match_type=='Missing Person' else 'muted') }}">{{ a.match_type }}</span></td>
+        <td><b>{{ a.source_name }}</b><br><span class="data">#{{ a.source_record_id }}</span></td>
+        <td><span class="confidence {{ 'high' if a.confidence_score>=0.7 else ('mid' if a.confidence_score>=0.6 else 'low') }}">{{ a.confidence_score | pct }}</span></td>
+        <td data-review>
+          {% if a.review_status=='Pending Review' %}<span class="badge pending">Pending</span>
+          {% elif a.review_status=='Confirmed' %}<span class="badge ok">Confirmed</span>
+          {% else %}<span class="badge muted">Dismissed</span>{% endif %}
+        </td>
+        <td>
+          {% if a.archived %}<span class="badge muted">Archived</span>
+          {% elif a.acknowledged %}<span class="badge info">Acknowledged</span>
+          {% else %}<span class="badge muted">—</span>{% endif %}
+        </td>
+        <td class="data">{{ ('#' ~ a.session_id) if a.session_id else '—' }}</td>
+        <td class="data">{{ a.created_at | dt }}</td>
+        <td>
+          <div class="row-actions" data-actions>
+            {% if a.review_status=='Pending Review' %}
+              <button class="btn ok sm" data-action="confirm" data-alert-id="{{ a.alert_id }}">Confirm</button>
+              <button class="btn danger sm" data-action="dismiss" data-alert-id="{{ a.alert_id }}">Dismiss</button>
+            {% elif a.match_type=='Watchlist' and a.review_status=='Confirmed' %}
+              {# Watchlist Confirmed → session suppression only (no Acknowledge/Archive). #}
+              {% if a.is_handled %}
+                <span class="badge ok" title="This individual is suppressed for the rest of this session">✓ Handled in Session</span>
+              {% else %}
+                <button class="btn primary sm" data-action="handled" data-alert-id="{{ a.alert_id }}">Mark Handled</button>
+              {% endif %}
+            {% else %}
+              {# Watchlist Dismissed, or reviewed Missing Person / Observation → Acknowledge / Archive. #}
+              {% if a.archived %}
+                <span class="data" style="color:var(--faint)">completed</span>
+              {% else %}
+                {% if not a.acknowledged %}
+                  <button class="btn ghost sm" data-action="acknowledge" data-alert-id="{{ a.alert_id }}">Acknowledge</button>
+                {% endif %}
+                <button class="btn ghost sm" data-action="archive" data-alert-id="{{ a.alert_id }}">Archive</button>
+              {% endif %}
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <div class="empty">No alerts recorded yet.</div>
+  {% endif %}
+</div>
+{% endblock %}

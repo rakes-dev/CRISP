@@ -1,0 +1,146 @@
+{% macro feed_dot(status) -%}
+  {%- if status == 'Connected' -%}<span class="dot live"></span>
+  {%- elif status == 'Reconnecting' -%}<span class="dot warn"></span>
+  {%- else -%}<span class="dot down"></span>{%- endif -%}
+{%- endmacro %}
+{% macro nav(href, label, icon) -%}
+  <a class="nav-link {{ 'active' if request.url.path == href or (href != '/dashboard' and request.url.path.startswith(href)) else '' }}" href="{{ href }}">
+    <span class="ic">{{ icon }}</span>{{ label }}
+  </a>
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}CRISP{% endblock %} · CRISP</title>
+  <link rel="stylesheet" href="/static/css/crisp.css">
+</head>
+<body>
+{% if user %}
+  <!-- Operations bar: active session + feed health, always visible -->
+  <header class="ops-bar">
+    <div class="ops-brand">
+      <span class="logo">CRISP</span>
+      <span class="tag">Control Console</span>
+    </div>
+
+    <div class="ops-chip" id="ops-session">
+      <span class="label">Session</span>
+      {% if feed.active_session_id %}
+        <span class="value" data-session-name>#{{ feed.active_session_id }}</span>
+      {% else %}
+        <span class="value" data-session-name style="color:var(--faint)">none active</span>
+      {% endif %}
+    </div>
+
+    <div class="ops-chip" id="ops-feed">
+      {{ feed_dot(feed.feed_status) }}
+      <span class="label">Feed</span>
+      <span class="value" data-feed-status>{{ feed.feed_status }}</span>
+    </div>
+
+    <div class="ops-chip" id="ops-surv">
+      <span class="label">Surveillance</span>
+      <span class="value" data-surv style="color:{{ 'var(--ok)' if feed.surveillance_active else 'var(--faint)' }}">
+        {{ 'ON' if feed.surveillance_active else 'off' }}
+      </span>
+    </div>
+
+    <div class="ops-spacer"></div>
+
+    <div class="ops-user">
+      <span class="role">{{ user.role }}</span>
+      <span class="data" style="color:var(--muted)">{{ user.name }}</span>
+      <form method="post" action="/logout"><button class="btn sm ghost" type="submit">Sign out</button></form>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="nav-group">
+        <div class="heading">Operations</div>
+        {{ nav('/dashboard', 'Dashboard', '◧') }}
+        {{ nav('/live', 'Live Surveillance', '▤') }}
+        {{ nav('/alerts', 'Alerts', '!') }}
+      </div>
+
+      {% if perms.missing_person or perms.observation %}
+      <div class="nav-group">
+        <div class="heading">Workflows</div>
+        {% if perms.missing_person %}{{ nav('/missing-person', 'Missing Person', '⌕') }}{% endif %}
+        {% if perms.observation %}{{ nav('/observation', 'Observation', '◎') }}{% endif %}
+      </div>
+      {% endif %}
+
+      {% if perms.watchlist_view or perms.session_view or perms.reports %}
+      <div class="nav-group">
+        <div class="heading">Management</div>
+        {% if perms.watchlist_view %}{{ nav('/watchlist', 'Watchlist', '☰') }}{% endif %}
+        {% if perms.session_view %}{{ nav('/sessions', 'Monitoring Sessions', '◳') }}{% endif %}
+        {% if perms.reports %}{{ nav('/reports', 'Operational Review', '◵') }}{% endif %}
+      </div>
+      {% endif %}
+
+      {% if perms.logs or perms.users_manage %}
+      <div class="nav-group">
+        <div class="heading">Administration</div>
+        {% if perms.logs %}{{ nav('/logs', 'Logs & Audit', '≣') }}{% endif %}
+        {% if perms.users_manage %}{{ nav('/users', 'User Management', '⚇') }}{% endif %}
+      </div>
+      {% endif %}
+    </aside>
+
+    <main class="content">
+      {% if request.query_params.get('error') == 'forbidden' %}
+        <div class="banner error">You don't have access to that screen for your role.</div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <!-- Verification popup: the decisive human-in-the-loop moment -->
+  <div class="modal-veil" id="verify-modal" aria-live="assertive">
+    <div class="verify-card" role="dialog" aria-modal="true">
+      <div class="verify-head">
+        <span class="rec-dot"></span>
+        <span class="ttl">Match Detected - Verify</span>
+        <span class="mt"><span class="badge alert" data-v-type>Watchlist</span></span>
+      </div>
+      <div class="verify-body">
+        <div class="compare">
+          <figure>
+            <figcaption>Reference</figcaption>
+            <img data-v-reference alt="Reference image">
+          </figure>
+          <figure>
+            <figcaption>Live capture</figcaption>
+            <img data-v-snapshot alt="Live snapshot">
+          </figure>
+        </div>
+        <div class="verify-meta">
+          <span class="who">Identity: <b data-v-name>—</b></span>
+          <span>Confidence: <span class="confidence" data-v-confidence>—</span></span>
+        </div>
+        <div class="verify-actions">
+          <button class="btn danger" data-v-dismiss>Dismiss</button>
+          <button class="btn ok" data-v-confirm>Confirm</button>
+        </div>
+        <div class="verify-handled" style="margin-top:10px; display:none;" data-v-handled-wrap>
+          <button class="btn primary" style="width:100%" data-v-handled>Mark as Handled (this session)</button>
+          <div class="note">Suppresses further alerts for this individual in this session only. The watchlist record is not changed.</div>
+        </div>
+        <div class="verify-queue" data-v-queue></div>
+      </div>
+    </div>
+  </div>
+
+  <script>window.CRISP = { role: "{{ user.role }}" };</script>
+  <script src="/static/js/crisp.js"></script>
+  <script src="/static/js/alerts.js"></script>
+  {% block scripts %}{% endblock %}
+{% else %}
+  {% block fullpage %}{% endblock %}
+{% endif %}
+</body>
+</html>

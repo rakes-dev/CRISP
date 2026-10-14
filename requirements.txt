@@ -1,0 +1,15 @@
+# CRISP Version 1.0 — runtime dependencies
+# Web framework / server
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+jinja2==3.1.4
+python-multipart==0.0.9
+itsdangerous==2.2.0
+
+# Validated AI recognition subsystem (v1.3 baseline)
+#   Python 3.11 · OpenCV · ONNX Runtime · InsightFace (buffalo_l)
+numpy==1.26.4
+opencv-python==4.10.0.84
+onnxruntime==1.18.1
+insightface==1.0.1
+Pillow==10.4.0

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Live Surveillance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Live surveillance</h1>
+    <div class="sub">Single body-worn camera feed · recognition samples at {{ settings.PROCESSING_FPS }} fps.</div>
+  </div>
+</div>
+
+{% if request.query_params.get('error') == 'no_session' %}
+  <div class="banner warn">Start or resume a monitoring session before enabling surveillance.</div>
+{% endif %}
+
+{% if not active_session %}
+  <div class="banner info">No active monitoring session. <a href="/dashboard">Start one from the dashboard</a> to begin.</div>
+{% endif %}
+
+<div class="live-grid">
+  <div>
+    <div class="feed-frame">
+      <img src="/live/stream" alt="Live feed">
+      <div class="feed-overlay">
+        <span class="rec-dot" data-rec style="display:{{ 'block' if feed.surveillance_active else 'none' }}"></span>
+        <span data-feed-label>{{ feed.feed_status }}</span>
+        <span style="color:var(--faint)">·</span>
+        <span data-face-count>{{ feed.face_count }}</span> face(s)
+      </div>
+    </div>
+    <div class="note">Configure the source with <span class="data">CRISP CAMERA SOURCE</span></div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <div class="panel-title">Session</div>
+      {% if active_session %}
+        <div class="kv">
+          <span class="k">Name</span><span class="v">{{ active_session.session_name }}</span>
+          <span class="k">Venue</span><span class="v">{{ active_session.location_venue or '—' }}</span>
+          <span class="k">Started</span><span class="v">{{ active_session.started_at | dt }}</span>
+        </div>
+      {% else %}
+        <div class="empty">None active</div>
+      {% endif %}
+    </div>
+
+    {% if perms.live %}
+    <div class="panel">
+      <div class="panel-title">Surveillance control</div>
+      {% if feed.surveillance_active %}
+        <form method="post" action="/live/surveillance/stop">
+          <button class="btn danger" type="submit" style="width:100%">Pause surveillance</button>
+        </form>
+        <div class="note">Matching is live. Matches open the verification popup.</div>
+      {% else %}
+        <form method="post" action="/live/surveillance/start">
+          <button class="btn primary" type="submit" style="width:100%" {{ 'disabled' if not active_session else '' }}>Start surveillance</button>
+        </form>
+        {% if not engine_status.available %}<div class="note">Engine unavailable - matching will not run until buffalo_l is loaded.</div>{% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <div class="panel-title">Feed health</div>
+      <div class="kv">
+        <span class="k">Status</span><span class="v" data-feed-status-kv>{{ feed.feed_status }}</span>
+        <span class="k">Engine</span><span class="v">{{ 'ready' if engine_status.available else 'unavailable' }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/live.js"></script>{% endblock %}
