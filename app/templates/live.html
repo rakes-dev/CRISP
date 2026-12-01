@@ -28,8 +28,8 @@
       </div>
     </div>
     {% if settings.CAMERA_SOURCE in ('auto', 'browser') and perms.live %}
-    <button class="btn" type="button" data-browser-camera>Enable browser webcam</button>
-    <div class="note" data-camera-message role="status"></div>
+    <button class="btn" type="button" data-browser-camera aria-describedby="camera-message">Open webcam controls</button>
+    <div class="note" id="camera-message" data-camera-message role="status">Use your browser webcam when the device camera and IP webcam are unavailable.</div>
     {% else %}
     <div class="note">Configure the source with <span class="data">CRISP_CAMERA_SOURCE</span></div>
     {% endif %}
@@ -77,4 +77,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/live.js"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/live.js?v=webcam-window"></script>{% endblock %}

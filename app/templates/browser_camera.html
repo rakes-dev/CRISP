@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CRISP Webcam</title>
+  <link rel="stylesheet" href="/static/css/crisp.css">
+</head>
+<body>
+  <main class="panel" style="margin: 1rem">
+    <h1>Browser webcam</h1>
+    <p>Keep this window open while you use Observation or other CRISP pages.</p>
+    <video data-camera-preview muted playsinline style="width: 100%; max-height: 210px; background: #111"></video>
+    <button class="btn primary" type="button" data-browser-camera aria-describedby="camera-message">Enable browser webcam</button>
+    <p id="camera-message" class="note" data-camera-message role="status"></p>
+  </main>
+  <script src="/static/js/browser-camera.js"></script>
+</body>
+</html>

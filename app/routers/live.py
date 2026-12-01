@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.core import deps
+from app.core.templating import render
 from app.recognition import state
 from app.recognition.camera import annotate_frame, camera
 from app.recognition.engine import engine
@@ -111,6 +112,13 @@ def _accept_browser_frame(payload: bytes, owner: tuple) -> None:
         raise HTTPException(400, "Invalid JPEG frame") from exc
     if not camera.browser_frame(owner, frame):
         raise HTTPException(409, "Another camera is supplying the live feed")
+
+
+@router.get("/live/browser-camera")
+def browser_camera_window(request: Request, user=Depends(deps.require_permission("live"))):
+    if not camera.browser_enabled:
+        raise HTTPException(404, "Browser camera mode is disabled")
+    return render(request, "browser_camera.html")
 
 
 @router.post("/api/live/browser-camera/{capture_id}", status_code=204)

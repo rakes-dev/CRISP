@@ -89,8 +89,10 @@ end to end.
 With `CRISP_CAMERA_SOURCE=auto` (the default), CRISP tries a device camera
 visible to the server and then the stream URL in `CRISP_CAMERA_IP_URL`.
 If neither supplies frames, open Live Surveillance on localhost or over
-HTTPS and click **Enable browser webcam** to grant permission and supply
-frames from your device. Keep that page open while using the browser feed.
+HTTPS and click **Open webcam controls**. In the camera window, click
+**Enable browser webcam** and grant permission. Keep the camera window open
+while switching between Observation and other CRISP pages. Stop the feed
+from the camera window or close it when finished.
 CRISP retries the server sources in the background and switches back when
 one delivers a frame. Live Surveillance shows the active source.
 
