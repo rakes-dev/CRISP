@@ -27,7 +27,12 @@
         <span data-face-count>{{ feed.face_count }}</span> face(s)
       </div>
     </div>
-    <div class="note">Configure the source with <span class="data">CRISP CAMERA SOURCE</span></div>
+    {% if settings.CAMERA_SOURCE in ('auto', 'browser') and perms.live %}
+    <button class="btn" type="button" data-browser-camera>Enable browser webcam</button>
+    <div class="note" data-camera-message role="status"></div>
+    {% else %}
+    <div class="note">Configure the source with <span class="data">CRISP_CAMERA_SOURCE</span></div>
+    {% endif %}
   </div>
 
   <div>
@@ -65,6 +70,7 @@
       <div class="panel-title">Feed health</div>
       <div class="kv">
         <span class="k">Status</span><span class="v" data-feed-status-kv>{{ feed.feed_status }}</span>
+        <span class="k">Source</span><span class="v" data-camera-source>—</span>
         <span class="k">Engine</span><span class="v">{{ 'ready' if engine_status.available else 'unavailable' }}</span>
       </div>
     </div>

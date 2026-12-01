@@ -7,14 +7,18 @@ dashboard polls for feed health and the active session.
 from __future__ import annotations
 
 import time
+from io import BytesIO
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from PIL import Image
+from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.core import deps
 from app.recognition import state
-from app.recognition.camera import annotate_frame
+from app.recognition.camera import annotate_frame, camera
 from app.recognition.engine import engine
 from app.recognition.state import runtime
 from app.repositories import logs as logs_repo
@@ -59,7 +63,8 @@ def _frame_generator():
             status_msg = {
                 state.CONNECTED: "Waiting for frames...",
                 state.RECONNECTING: "Reconnecting to feed...",
-                state.DISCONNECTED: "No camera source (set CRISP_CAMERA_SOURCE)",
+                state.DISCONNECTED: ("Enable your browser webcam" if camera.browser_enabled
+                                     else "Camera unavailable"),
             }.get(runtime.feed_status, "Feed unavailable")
             payload = _placeholder_jpeg(status_msg)
             yield (boundary + b"\r\nContent-Type: image/jpeg\r\n\r\n" + payload + b"\r\n")
@@ -94,6 +99,37 @@ def live_stream(request: Request, user=Depends(deps.require_login)):
                              media_type="multipart/x-mixed-replace; boundary=frame")
 
 
+def _accept_browser_frame(payload: bytes, owner: tuple) -> None:
+    import numpy as np
+
+    try:
+        with Image.open(BytesIO(payload), formats=["JPEG"]) as image:
+            if image.width > 1280 or image.height > 1280:
+                raise HTTPException(413, "Camera frame is too large")
+            frame = np.asarray(image.convert("RGB"))[:, :, ::-1].copy()
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(400, "Invalid JPEG frame") from exc
+    if not camera.browser_frame(owner, frame):
+        raise HTTPException(409, "Another camera is supplying the live feed")
+
+
+@router.post("/api/live/browser-camera/{capture_id}", status_code=204)
+async def browser_camera_frame(
+    capture_id: UUID, request: Request, user=Depends(deps.require_permission("live")),
+):
+    if not camera.browser_enabled:
+        raise HTTPException(409, "Browser camera mode is disabled")
+    if request.headers.get("content-type") != "image/jpeg":
+        raise HTTPException(415, "Expected image/jpeg")
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > 512 * 1024:
+            raise HTTPException(413, "Camera frame is too large")
+        payload.extend(chunk)
+    await run_in_threadpool(_accept_browser_frame, bytes(payload), (user["user_id"], capture_id))
+    return Response(status_code=204)
+
+
 @router.post("/live/surveillance/start")
 def start_surveillance(
     request: Request,
@@ -120,6 +156,8 @@ def stop_surveillance(
 
 @router.get("/api/live/status")
 def live_status(request: Request, user=Depends(deps.require_login)):
+    source = camera.active_source
     snap = runtime.snapshot()
+    snap["camera_source"] = source
     snap["engine"] = engine.status()
     return JSONResponse(snap)

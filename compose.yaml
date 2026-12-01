@@ -1,0 +1,21 @@
+services:
+  crisp:
+    image: ${CRISP_IMAGE:-crisp:local}
+    build: .
+    env_file:
+      - ${CRISP_ENV_FILE:-.env}
+    environment:
+      CRISP_HOST: 0.0.0.0
+      CRISP_PORT: "8000"
+      CRISP_DB_PATH: /data/crisp.db
+      CRISP_MEDIA_DIR: /data/media
+    ports:
+      - "127.0.0.1:${CRISP_HTTP_PORT:-8000}:8000"
+    volumes:
+      - data:/data
+      - models:/home/crisp/.insightface
+    restart: unless-stopped
+
+volumes:
+  data:
+  models:

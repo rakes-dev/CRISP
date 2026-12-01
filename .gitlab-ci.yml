@@ -1,0 +1,84 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+
+stages:
+  - build
+  - deploy
+
+build_and_test:
+  stage: build
+  image: docker:29-cli
+  services:
+    - name: docker:29-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - docker build --pull --tag crisp:ci .
+    - docker run --rm --network none crisp:ci python -c "import cv2, onnxruntime; from insightface.app import FaceAnalysis"
+    - |
+      container="$(docker run --detach --network none crisp:ci)"
+      trap 'docker rm -f "$container" >/dev/null' EXIT
+      for attempt in $(seq 1 60); do
+        status="$(docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' "$container")"
+        [ "$status" != 'running healthy' ] || break
+        case "$status" in
+          exited*|dead*) break ;;
+        esac
+        sleep 5
+      done
+      if [ "$status" != 'running healthy' ]; then
+        docker logs "$container"
+        exit 1
+      fi
+    - |
+      : > release.env
+      if [ "$CI_COMMIT_REF_PROTECTED" = true ] && { [ "${CI_COMMIT_BRANCH:-}" = "$CI_DEFAULT_BRANCH" ] || [ -n "${CI_COMMIT_TAG:-}" ]; }; then
+        printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+        image_tag="$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+        docker tag crisp:ci "$image_tag"
+        docker push "$image_tag"
+        docker pull "$image_tag"
+        image_ref="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image_tag")"
+        printf 'CRISP_RELEASE_IMAGE=%s\n' "$image_ref" > release.env
+      fi
+  artifacts:
+    paths:
+      - release.env
+    expire_in: 30 days
+
+deploy:
+  stage: deploy
+  tags:
+    - crisp-deploy
+  needs:
+    - job: build_and_test
+      artifacts: true
+  resource_group: production
+  environment:
+    name: production
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG'
+      when: manual
+      allow_failure: true
+  script:
+    - |
+      export CRISP_ENV_FILE="${CRISP_DEPLOY_ENV_FILE:-/etc/crisp/crisp.env}"
+      test -r "$CRISP_ENV_FILE"
+      read -r release < release.env
+      export CRISP_IMAGE="${release#CRISP_RELEASE_IMAGE=}"
+      case "$CRISP_IMAGE" in
+        "$CI_REGISTRY_IMAGE"@sha256:*) ;;
+        *) echo "Expected a release image digest from the project registry." >&2; exit 1 ;;
+      esac
+      DOCKER_CONFIG="$(mktemp -d)"
+      export DOCKER_CONFIG
+      trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+      printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+      docker compose --env-file "$CRISP_ENV_FILE" --project-name crisp pull
+      docker compose --env-file "$CRISP_ENV_FILE" --project-name crisp up --detach --no-build --wait --wait-timeout 330

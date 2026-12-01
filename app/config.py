@@ -65,8 +65,9 @@ class Settings:
 
     # Live feed
     # Camera source is an int (webcam index) when purely numeric, else a stream URL.
-    _raw_camera: str = os.environ.get("CRISP_CAMERA_SOURCE", "0")
+    _raw_camera: str = os.environ.get("CRISP_CAMERA_SOURCE", "auto").strip() or "auto"
     CAMERA_SOURCE = int(_raw_camera) if _raw_camera.isdigit() else _raw_camera
+    CAMERA_IP_URL: str = os.environ.get("CRISP_CAMERA_IP_URL", "").strip()
     PROCESSING_FPS: int = max(1, _int("CRISP_PROCESSING_FPS", 4))
     # Browser MJPEG delivery ceiling and JPEG quality for the display path. These affect
     # only how the annotated feed is streamed to the browser — never recognition inputs.

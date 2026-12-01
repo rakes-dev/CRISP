@@ -86,18 +86,16 @@ end to end.
 
 ## Connecting the camera (BWC simulation)
 
-The live feed source is set with `CRISP_CAMERA_SOURCE`:
+With `CRISP_CAMERA_SOURCE=auto` (the default), CRISP tries a device camera
+visible to the server and then the stream URL in `CRISP_CAMERA_IP_URL`.
+If neither supplies frames, open Live Surveillance on localhost or over
+HTTPS and click **Enable browser webcam** to grant permission and supply
+frames from your device. Keep that page open while using the browser feed.
+CRISP retries the server sources in the background and switches back when
+one delivers a frame. Live Surveillance shows the active source.
 
-- **Laptop webcam:** `CRISP_CAMERA_SOURCE=0` (default)
-- **Smartphone as body-worn camera:** install an IP-camera app (e.g. "IP Webcam"),
-  start the server, and point CRISP at the stream URL:
-  ```bash
-  CRISP_CAMERA_SOURCE=http://192.168.1.50:8080/video
-  ```
-
-The feed health indicator in the operations bar shows **Connected / Reconnecting /
-Disconnected**, with automatic reconnection. If no source is available the live screen
-shows a placeholder and the rest of the system remains fully usable.
+To pin a single source, set `CRISP_CAMERA_SOURCE` to a camera index such as
+`0`, a stream URL such as `http://192.168.1.50:8080/video`, or `browser`.
 
 ---
 
@@ -123,7 +121,8 @@ All settings have safe defaults; copy `.env.example` to `.env` to override. Key 
 |----------|---------|---------|
 | `CRISP_SIMILARITY_THRESHOLD` | `0.60` | Cosine threshold for a candidate match |
 | `CRISP_PROCESSING_FPS` | `4` | Frames per second actually processed (not every frame) |
-| `CRISP_CAMERA_SOURCE` | `0` | Webcam index or stream URL |
+| `CRISP_CAMERA_SOURCE` | `auto` | Automatic selection, webcam index, stream URL, or `browser` |
+| `CRISP_CAMERA_IP_URL` | Empty | IP webcam stream used in automatic mode |
 | `CRISP_ALERT_COOLDOWN_SECONDS` | `20` | Debounce before re-alerting the same target |
 | `CRISP_ONNX_PROVIDERS` | `CPUExecutionProvider` | Add `CUDAExecutionProvider` for GPU |
 
@@ -183,3 +182,51 @@ crisp/
     ├── templates/         # Jinja screens (control-room console)
     └── static/            # crisp.css, crisp.js, live.js, alerts.js
 ```
+## Docker
+
+Run CRISP with Docker Engine in Linux container mode and Docker Compose.
+Create `.env` from `.env.example` if it does not exist, then set a unique
+`CRISP_SECRET_KEY` and the appropriate `CRISP_CAMERA_SOURCE`.
+
+```sh
+docker compose up --build --detach --wait --wait-timeout 330
+docker compose logs --follow crisp
+```
+
+Open http://127.0.0.1:8000/login. Set `CRISP_HTTP_PORT` in `.env` to change
+the host port. Compose sets the container's listen address, port, database
+path, and media path. It starts one application process and stores SQLite
+and media in the `data` volume and InsightFace models in the `models` volume.
+Existing local databases and media remain on the host. Back up the volumes
+before deleting them or running `docker compose down --volumes`.
+
+Use a stream URL reachable from the container for an IP camera. For a local
+webcam on a Linux Docker host, map the appropriate `/dev/video*` device in a
+Compose override and grant the container user access to the device's group.
+Use the browser webcam option for a Windows webcam outside the Docker Desktop
+Linux container. Run `docker compose up -d` after changing camera settings. The first
+start can take several minutes while InsightFace attempts to download the
+model. The health check confirms the login page responds. Camera and model
+availability are reported separately by the app.
+
+## GitLab CI/CD
+
+Push the repository to a GitLab project with its Container Registry enabled.
+The build job uses a Linux Docker runner with privileged Docker-in-Docker
+support. It builds the image, verifies the recognition dependencies import,
+and checks that the app serves its login page without a camera or network.
+Protected default-branch and protected tag pipelines publish the tested
+image to the GitLab Container Registry under the full commit SHA.
+
+To enable deployment, register a dedicated protected Linux shell runner on
+the destination host with the `crisp-deploy` tag and access to Docker and
+Docker Compose. Make `/etc/crisp/crisp.env` readable by that runner and
+populate it from `.env.example` with the deployment's own secret key and
+camera settings. Set the protected GitLab variable `CRISP_DEPLOY_ENV_FILE`
+if you use a different location.
+
+Create a protected release tag and run its manual `deploy` job. The job
+pulls the digest recorded by that pipeline and updates the single `crisp`
+Compose project, preserving its named volumes. The published port binds to
+localhost on the destination host. Change the seeded demo passwords before
+making a fresh instance reachable from outside that host.

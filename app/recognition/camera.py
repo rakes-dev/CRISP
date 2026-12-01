@@ -6,9 +6,10 @@ tracked with automatic reconnection — streaming reliability is the top demo-da
 """
 from __future__ import annotations
 
+import sys
 import threading
 import time
-from typing import Optional
+from pathlib import Path
 
 import numpy as np
 
@@ -18,14 +19,40 @@ from app.recognition.state import runtime
 
 
 class CameraStream:
-    def __init__(self, source=None) -> None:
+    def __init__(self, source=None, ip_url=None) -> None:
         self.source = settings.CAMERA_SOURCE if source is None else source
-        self._cap = None
-        self._thread: Optional[threading.Thread] = None
+        self.ip_url = settings.CAMERA_IP_URL if ip_url is None else ip_url
+        self._thread = None
         self._stop = threading.Event()
         self._lock = threading.Lock()
+        self._active_source = None
+        self._browser_owner = None
+        self._browser_deadline = 0.0
 
-    # -- lifecycle -----------------------------------------------------------
+    @property
+    def browser_enabled(self) -> bool:
+        return self.source in ("auto", "browser")
+
+    @property
+    def active_source(self) -> str | None:
+        with self._lock:
+            self._expire_browser()
+            return self._active_source
+
+    def browser_frame(self, owner: tuple, frame: np.ndarray) -> bool:
+        with self._lock:
+            now = time.monotonic()
+            if self._stop.is_set() or not self.browser_enabled:
+                return False
+            if self._active_source in ("device", "ip"):
+                return False
+            if self._browser_owner != owner and now < self._browser_deadline:
+                return False
+            self._browser_owner = owner
+            self._browser_deadline = now + 3
+            self._publish("browser", frame)
+            return True
+
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
             return
@@ -36,84 +63,100 @@ class CameraStream:
     def stop(self) -> None:
         self._stop.set()
         with self._lock:
-            if self._cap is not None:
-                self._cap.release()
-                self._cap = None
-        runtime.set_feed_status(state.DISCONNECTED)
+            self._clear(state.DISCONNECTED)
+
+    def _publish(self, source: str, frame: np.ndarray) -> None:
+        if self._active_source != source:
+            runtime.set_detections([])
+        self._active_source = source
+        runtime.set_frame(frame)
+        runtime.set_feed_status(state.CONNECTED)
+
+    def _clear(self, status: str) -> None:
+        self._active_source = None
+        self._browser_owner = None
+        self._browser_deadline = 0
         runtime.set_frame(None)
+        runtime.set_detections([])
+        runtime.set_feed_status(status)
 
-    # -- internals -----------------------------------------------------------
-    def _open(self) -> bool:
-        try:
-            import cv2  # local import so the app boots without OpenCV present
-        except Exception:
-            runtime.set_feed_status(state.DISCONNECTED)
-            return False
+    def _expire_browser(self) -> None:
+        if self._browser_owner is not None and time.monotonic() >= self._browser_deadline:
+            self._clear(state.DISCONNECTED)
 
-        source = self.source
-        backends = []
-        if isinstance(source, (int, str)) and str(source).isdigit():
-            index = int(source)
-            backends.append((index, None))
-            if hasattr(cv2, "CAP_DSHOW"):
-                backends.append((index, cv2.CAP_DSHOW))
+    def _sources(self):
+        if self.source == "browser":
+            return
+        if self.source != "auto":
+            yield ("device" if isinstance(self.source, int) else "ip"), self.source
+            return
+        if sys.platform == "linux":
+            for device in sorted(Path("/dev").glob("video[0-9]*")):
+                if device.name[5:].isdigit():
+                    yield "device", int(device.name[5:])
         else:
-            backends.append((source, None))
-            # If the configured stream is unavailable, fall back to the local webcam.
-            backends.append((0, None))
-            if hasattr(cv2, "CAP_DSHOW"):
-                backends.append((0, cv2.CAP_DSHOW))
+            yield "device", 0
+        if self.ip_url:
+            yield "ip", self.ip_url
 
-        for src, backend in backends:
-            try:
-                cap = cv2.VideoCapture(src, backend) if backend is not None else cv2.VideoCapture(src)
-            except Exception:
-                continue
-            if cap.isOpened():
+    def _capture(self, cv2, source: str, address, backend=None) -> None:
+        if isinstance(address, int) and sys.platform == "linux":
+            if not Path(f"/dev/video{address}").exists():
+                return
+        cap = cv2.VideoCapture()
+        try:
+            if isinstance(address, str) and address.startswith(("http://", "https://", "rtsp://")):
+                cap.open(address, cv2.CAP_FFMPEG, [
+                    cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000,
+                    cv2.CAP_PROP_READ_TIMEOUT_MSEC, 5000,
+                ])
+            elif backend is not None:
+                cap.open(address, backend)
+            else:
+                cap.open(address)
+            if not cap.isOpened():
+                return
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            while not self._stop.is_set():
+                ok, frame = cap.read()
+                if not ok or frame is None or not frame.size:
+                    break
                 with self._lock:
-                    self._cap = cap
-                    # Keep the internal capture buffer tiny so read() returns the freshest frame
-                    # instead of draining a backlog of stale frames — the main source of the
-                    # "delayed movement / high latency" seen with network (IP-camera) streams.
-                    try:
-                        self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                    except Exception:
-                        pass
-                return True
-
-        return False
+                    if self._stop.is_set():
+                        break
+                    self._browser_owner = None
+                    self._browser_deadline = 0
+                    self._publish(source, frame)
+        except cv2.error:
+            pass
+        finally:
+            cap.release()
+            with self._lock:
+                if self._active_source == source:
+                    self._clear(state.RECONNECTING)
 
     def _run(self) -> None:
-        runtime.set_feed_status(state.RECONNECTING)
-        if not self._open():
-            runtime.set_feed_status(state.DISCONNECTED)
-        backoff = 1.0
+        try:
+            import cv2
+        except ImportError:
+            cv2 = None
         while not self._stop.is_set():
-            cap = self._cap
-            if cap is None or not cap.isOpened():
-                runtime.set_feed_status(state.RECONNECTING)
-                time.sleep(backoff)
-                if self._open():
-                    backoff = 1.0
-                else:
-                    backoff = min(backoff * 1.5, 5.0)
-                continue
-            ok, frame = cap.read()
-            if not ok or frame is None:
-                runtime.set_feed_status(state.RECONNECTING)
-                with self._lock:
-                    if self._cap is not None:
-                        self._cap.release()
-                        self._cap = None
-                time.sleep(0.3)
-                continue
-            runtime.set_feed_status(state.CONNECTED)
-            runtime.set_frame(frame)
-            # No fixed sleep here: cap.read() blocks at the stream's native rate, which
-            # paces the loop and keeps the (size-1) capture buffer drained. A fixed delay
-            # would let frames accumulate and reintroduce latency.
-        runtime.set_feed_status(state.DISCONNECTED)
-
+            if cv2 is not None:
+                for source, address in self._sources():
+                    if self._stop.is_set():
+                        return
+                    self._capture(cv2, source, address)
+                    if source == "device" and sys.platform == "win32" and not self._stop.is_set():
+                        self._capture(cv2, source, address, cv2.CAP_DSHOW)
+            with self._lock:
+                if self._stop.is_set():
+                    return
+                self._expire_browser()
+                if self._active_source is None:
+                    runtime.set_feed_status(state.DISCONNECTED)
+            # Recheck devices even while the browser is supplying frames.
+            if self._stop.wait(0.5 if self.source == "browser" else 2):
+                return
 
 def annotate_frame(frame: np.ndarray) -> np.ndarray:
     """Draw current detection boxes onto the frame in place, and return it.
